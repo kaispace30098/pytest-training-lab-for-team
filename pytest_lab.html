@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pytest Interactive Lab: Data Engineering</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.25.0/full/pyodide.js"></script>
+    <style>
+        :root {
+            --bg-main: #f3f4f6; --sidebar-bg: #1f2937; --sidebar-text: #e5e7eb;
+            --sidebar-active: #374151; --accent: #3b82f6; --text-main: #111827;
+            --panel-bg: #ffffff; --border: #e5e7eb; --code-bg: #282c34;
+            --code-text: #abb2bf; --success: #10b981; --error: #ef4444;
+        }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-main); color: var(--text-main); margin: 0; display: flex; height: 100vh; overflow: hidden; }
+        .sidebar { width: 300px; background-color: var(--sidebar-bg); color: var(--sidebar-text); display: flex; flex-direction: column; padding: 20px 0; box-shadow: 2px 0 10px rgba(0,0,0,0.1); z-index: 10; }
+        .sidebar h2 { padding: 0 20px; font-size: 1.2rem; letter-spacing: 1px; text-transform: uppercase; color: #9ca3af; margin-bottom: 20px; }
+        .nav-item { padding: 15px 20px; cursor: pointer; transition: background 0.2s; border-left: 4px solid transparent; font-size: 0.95rem; }
+        .nav-item:hover { background-color: var(--sidebar-active); }
+        .nav-item.active { background-color: var(--sidebar-active); border-left-color: var(--accent); font-weight: 600; color: #fff; }
+        .main-content { flex: 1; display: flex; flex-direction: column; padding: 30px; overflow-y: auto; }
+        .header-area { margin-bottom: 20px; }
+        .header-area h1 { margin: 0; font-size: 2rem; color: var(--text-main); }
+        .header-area p { color: #4b5563; font-size: 1.1rem; }
+        .workspace { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; flex: 1; min-height: 0; }
+        .panel { background: var(--panel-bg); border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); overflow: hidden; }
+        .panel-header { background-color: #f9fafb; padding: 12px 20px; border-bottom: 1px solid var(--border); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+        .panel-body { padding: 20px; flex: 1; overflow-y: auto; font-size: 0.95rem; line-height: 1.6; }
+        .editor-container { display: flex; flex-direction: column; height: 100%; }
+        textarea { width: 100%; flex: 1; background-color: var(--code-bg); color: var(--code-text); font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; padding: 20px; border: none; resize: none; outline: none; box-sizing: border-box; }
+        .terminal { background-color: #1e1e1e; color: #d4d4d4; font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; padding: 15px; height: 300px; overflow-y: auto; border-top: 4px solid #333; }
+        .btn { background-color: var(--accent); color: white; border: none; padding: 8px 16px; border-radius: 4px; font-weight: 600; cursor: pointer; font-family: 'Inter', sans-serif; transition: 0.2s; }
+        .btn:hover { opacity: 0.9; }
+        .btn:disabled { background-color: #9ca3af; cursor: not-allowed; }
+        .text-green { color: var(--success); font-weight: bold; }
+        .text-red { color: var(--error); font-weight: bold; }
+        .instruction-code { background: #f3f4f6; padding: 10px; border-radius: 4px; border: 1px solid #e5e7eb; font-family: 'JetBrains Mono', monospace; font-size: 0.85em; margin: 10px 0; color: #374151;}
+        .concept-box { background: #e0f2fe; border-left: 4px solid #0284c7; padding: 12px; margin-bottom: 15px; border-radius: 0 4px 4px 0; color: #0369a1; }
+    </style>
+</head>
+<body>
+    <div class="sidebar">
+        <h2>Pytest Lab</h2>
+        <div class="nav-item active" onclick="loadLevel(1)" id="nav-1">1. Asserts - Schema Check</div>
+        <div class="nav-item" onclick="loadLevel(2)" id="nav-2">2. Asserts - Data Quality</div>
+        <div class="nav-item" onclick="loadLevel(3)" id="nav-3">3. Fixtures - Memory Cleanup</div>
+        <div class="nav-item" onclick="loadLevel(4)" id="nav-4">4. conftest - Shared Resources</div>
+        <div class="nav-item" onclick="loadLevel(5)" id="nav-5">5. Parametrize - Batch Execution</div>
+    </div>
+
+    <div class="main-content">
+        <div class="header-area">
+            <h1 id="level-title">Loading...</h1>
+            <p id="level-desc">Please wait while the environment boots up.</p>
+        </div>
+        <div class="workspace">
+            <div class="panel">
+                <div class="panel-header">Briefing</div>
+                <div class="panel-body" id="instructions"></div>
+            </div>
+            <div class="panel editor-container">
+                <div class="panel-header">
+                    <span>test_pipeline.py</span>
+                    <button class="btn" id="run-btn" onclick="runPytest()" disabled>Initializing Python...</button>
+                </div>
+                <textarea id="code-editor" spellcheck="false"></textarea>
+                <div class="terminal" id="terminal-output"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- REAL PYTHON INITIALIZATION ---
+        let pyodideReady = false;
+        let pyodideInstance = null;
+
+        async function initPython() {
+            const terminal = document.getElementById('terminal-output');
+            const runBtn = document.getElementById('run-btn');
+            
+            try {
+                terminal.innerHTML = '<span style="color: #61afef;">[System]</span> Downloading Python environment (WebAssembly)...<br>';
+                pyodideInstance = await loadPyodide();
+                
+                terminal.innerHTML += '<span style="color: #61afef;">[System]</span> Python core loaded. Installing pandas and pytest...<br>';
+                await pyodideInstance.loadPackage(["micropip", "pandas"]);
+                
+                await pyodideInstance.runPythonAsync(`
+                    import micropip
+                    await micropip.install('pytest')
+                `);
+                
+                terminal.innerHTML += '<span class="text-green">[System] Environment Ready!</span><br><br>$ pytest -v test_pipeline.py<br><span style="color: #6b7280;">Waiting for execution...</span>';
+                
+                pyodideReady = true;
+                runBtn.disabled = false;
+                runBtn.innerText = "Run Pytest";
+                
+                loadLevel(1);
+
+            } catch (err) {
+                terminal.innerHTML += '<br><span class="text-red">Fatal Error loading Python:</span> ' + err.message;
+            }
+        }
+
+        // --- LEVEL DATA ---
+        const levels = {
+            1: {
+                title: "🎮 Level 1: Asserts - Schema Check",
+                desc: "Using custom assertion messages to verify pipeline output structure.",
+                instructions: "<p>When validating DataFrames, default pytest messages aren't always helpful. We append custom messages using a comma to know exactly what broke.</p><p><strong>The Scenario:</strong><br>We are testing the <code>formatted_enrollment</code> DataFrame output. We need to ensure the student identifier column exists.</p><p><strong>The Bug:</strong><br>The test is looking for <code>'StudentID'</code>, but according to our schema, the column should be named <code>'SAISID'</code>.</p><p><strong>Your Task:</strong><br>1. Click <strong>Run Pytest</strong> to see the failure.<br>2. Change the assertion in the editor to look for <code>'SAISID'</code> instead of <code>'StudentID'</code>.<br>3. Run it again to pass the level.</p>",
+                initialCode: "import pandas as pd\nimport pytest\n\ndef test_enrollment_format():\n    # Simulated pipeline output\n    formatted_enrollment = pd.DataFrame({\n        'SAISID': [101, 102],\n        'StudentGrade': [10, 11]\n    })\n    \n    # \u{1F41B} BUG IS HERE:\n    assert 'StudentID' in formatted_enrollment.columns, '\u274C Error: Missing SAISID column'"
+            },
+            2: {
+                title: "🎮 Level 2: Asserts - Data Quality",
+                desc: "Asserting strict column boundaries and valid data using issubset().",
+                instructions: "<p>When you need to confirm a column only contains allowed values, use <code>set().issubset()</code>.</p><p><strong>The Scenario:</strong><br>We are validating the <code>formatted_staticfile</code>. The <code>ChronicAbsent</code> column is a boolean flag indicating if a student is chronically absent.</p><p><strong>The Bug:</strong><br>The current test asserts the column values are a subset of <code>{1, 2, 3}</code>. This is wrong. Our documentation states it should only contain <code>0</code> or <code>1</code>.</p><p><strong>Your Task:</strong><br>Fix the set inside <code>issubset({...})</code> to match the allowed binary values <code>0</code> and <code>1</code> to pass the level.</p>",
+                initialCode: "import pandas as pd\n\ndef test_chronic_absent_values():\n    # Simulated data containing a bad value (2)\n    formatted_staticfile = pd.DataFrame({'ChronicAbsent': [0, 1, 0, 1, 2]})\n    \n    unique_vals = set(formatted_staticfile['ChronicAbsent'].dropna().unique())\n    \n    # \u{1F41B} BUG IS HERE:\n    assert unique_vals.issubset({1,0}), '\u274C Error: Column ChronicAbsent contains invalid values'"
+            },
+            3: {
+                title: "🎮 Level 3: Fixtures - Memory Cleanup",
+                desc: "Using setup and teardown effectively to prevent CI/CD Out-Of-Memory errors.",
+                instructions: "<div class='concept-box'><strong>Concept: Setup & Teardown</strong><br>In Pytest, a <code>@pytest.fixture</code> sets up your data. The magic happens with the <code>yield</code> keyword. Everything <em>before</em> <code>yield</code> is the <strong>Setup</strong>. Pytest pauses at <code>yield</code>, passes the data to your test, and once the test finishes, it comes back to run everything <em>after</em> <code>yield</code> (the <strong>Teardown</strong>).</div><p>Because our StaticFile can exceed 2.6M rows, Python's garbage collector needs help. We must use the teardown phase to free memory.</p><p><strong>The Scenario:</strong><br>You are writing a fixture to load enrollment data. The setup code is there, and the <code>yield</code> is there, but the teardown is missing!</p><p><strong>Your Task:</strong><br>Add the two critical teardown commands below the <code>yield</code> statement: explicitly <code>del df</code>, and call <code>gc.collect()</code>.</p>",
+                initialCode: "import pytest\nimport pandas as pd\nimport gc\n\n@pytest.fixture(scope='module')\ndef py_enrollment_():\n    print('\\n[SETUP] Querying DB...')\n    df = pd.DataFrame({'SAISID': range(100)})\n    \n    yield df\n    \n    # \u{1F41B} ADD TEARDOWN BELOW (delete the # symbols):\n    # del df\n    # gc.collect()\n    print('\\n[TEARDOWN] Memory freed.')\n\ndef test_memory(py_enrollment_):\n    assert 'SAISID' in py_enrollment_.columns"
+            },
+            4: {
+                title: "🎮 Level 4: conftest - Shared Resources",
+                desc: "Reusing mock data and database connections across multiple test files.",
+                instructions: "<p>We use <code>conftest.py</code> to share database connections and DataFrames across our entire test suite automatically.</p><p><strong>Behind the scenes, the App has created a hidden <code>conftest.py</code> file for you that looks like this:</strong></p><div class='instruction-code'>import pytest<br>import pandas as pd<br><br>@pytest.fixture<br>def shared_enrollment_df():<br>&nbsp;&nbsp;&nbsp;&nbsp;return pd.DataFrame({'SAISID': [101], 'FiscalYear': [2026]})</div><p><strong>The Bug:</strong><br>The code on the right tries to manually <code>import conftest</code>. This breaks Pytest's dependency injection!</p><p><strong>Your Task:</strong><br>1. Delete the <code>import conftest</code> line entirely.<br>2. Add <code>shared_enrollment_df</code> inside the parentheses of <code>def test_shared_data():</code> so Pytest can automatically inject the DataFrame shown above.",
+                initialCode: "import pandas as pd\nimport pytest\n\n# \u{1F41B} BUG: Never import conftest directly!\nimport conftest \n\ndef test_shared_data():\n    # \u{1F41B} BUG: We shouldn't call it manually like this\n    df = conftest.shared_enrollment_df()\n    \n    assert 'SAISID' in df.columns\n    assert 'FiscalYear' in df.columns"
+            },
+            5: {
+                title: "🎮 Level 5: Parametrize - Batch Execution",
+                desc: "Running the same test logic over multiple columns instantly without for-loops.",
+                instructions: "<p>Using <code>@pytest.mark.parametrize</code> lets us run the same test multiple times cleanly. If one iteration fails, the others still run independently.</p><p><strong>The Scenario:</strong><br>We need to check that <code>SAISID</code>, <code>FiscalYear</code>, and <code>SchoolCode</code> all exist in the DataFrame.</p><p><strong>The Bug:</strong><br>The code uses a clunky <code>for</code> loop. If SAISID is missing, the test crashes before it ever checks FiscalYear.</p><p><strong>Your Task:</strong><br>1. Delete the <code>for</code> loop.<br>2. Add the decorator <code>@pytest.mark.parametrize(\"col_name\", [\"SAISID\", \"FiscalYear\", \"SchoolCode\"])</code> right above the test function.<br>3. Make sure the function accepts <code>col_name</code> as an argument and asserts it.",
+                initialCode: "import pytest\nimport pandas as pd\n\ndef get_df():\n    # Mock data missing SchoolCode\n    return pd.DataFrame({'SAISID': [1], 'FiscalYear': [2026]})\n\n# \u{1F41B} BUG: Add @pytest.mark.parametrize here!\ndef test_required_columns():\n    df = get_df()\n    required_cols = ['SAISID', 'FiscalYear', 'SchoolCode']\n    \n    # \u{1F41B} BUG: Delete this loop entirely!\n    for col_name in required_cols:\n        assert col_name in df.columns, f'\u274C Missing: {col_name}'"
+            }
+        };
+
+        let currentLevel = 1;
+
+        function loadLevel(id) {
+            currentLevel = id;
+            const lvl = levels[id];
+            
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            document.getElementById('nav-' + id).classList.add('active');
+            
+            document.getElementById('level-title').innerText = lvl.title;
+            document.getElementById('level-desc').innerText = lvl.desc;
+            document.getElementById('instructions').innerHTML = lvl.instructions;
+            document.getElementById('code-editor').value = lvl.initialCode;
+            
+            if (pyodideReady) {
+                document.getElementById('terminal-output').innerHTML = '$ pytest -v test_pipeline.py<br><span style="color: #6b7280;">Ready to run real Python...</span>';
+            }
+        }
+
+        async function runPytest() {
+            if (!pyodideReady) return;
+            
+            const terminal = document.getElementById('terminal-output');
+            const code = document.getElementById('code-editor').value;
+            const runBtn = document.getElementById('run-btn');
+            
+            terminal.innerHTML = '$ pytest -s -v test_pipeline.py<br><span style="color: #6b7280;">Executing Python in WebAssembly...</span><br><br>';
+            runBtn.disabled = true;
+            runBtn.innerText = "Running...";
+
+            // --- STRICT TUTORIAL MODE (PIPELINE GATEKEEPER) ---
+            const codeWithoutComments = code.replace(/#.*$/gm, '');
+            const cleanCode = codeWithoutComments.replace(/\s+/g, '');
+            let validationError = null;
+
+            if (currentLevel === 1) {
+                if (!codeWithoutComments.includes("'SAISID'") && !codeWithoutComments.includes('"SAISID"')) {
+                    validationError = "FATAL ERROR: Pipeline Gatekeeper detected missing 'SAISID' assertion.<br>You must explicitly assert that 'SAISID' is in the columns.";
+                }
+            } else if (currentLevel === 2) {
+                if (!cleanCode.includes('issubset({0,1})') && !cleanCode.includes('issubset({1,0})')) {
+                    validationError = "FATAL ERROR: Pipeline Gatekeeper detected invalid subset rules.<br>ChronicAbsent must strictly be validated against {0, 1}.";
+                }
+            } else if (currentLevel === 3) {
+                if (!cleanCode.includes('deldf') || !cleanCode.includes('gc.collect()')) {
+                    validationError = "FATAL ERROR: Pipeline Gatekeeper detected a memory leak!<br>Pytest passes this locally, but the Azure server would OOM crash.<br>You must explicitly use 'del df' and 'gc.collect()' in your teardown.";
+                }
+            } else if (currentLevel === 4) {
+                if (codeWithoutComments.includes('import conftest') || codeWithoutComments.includes('@pytest.fixture')) {
+                    validationError = "FATAL ERROR: Pipeline Gatekeeper detected illegal code.<br>Do NOT import conftest or recreate the fixture. Let Pytest inject it automatically!";
+                } else if (!cleanCode.includes('deftest_shared_data(shared_enrollment_df):')) {
+                    validationError = "FATAL ERROR: Dependency Injection Failed.<br>You must put 'shared_enrollment_df' inside the parentheses of your test function.";
+                }
+            } else if (currentLevel === 5) {
+                if (codeWithoutComments.includes('for ') && codeWithoutComments.includes(' in ')) {
+                    validationError = "FATAL ERROR: The Pipeline Gatekeeper caught a 'for' loop!<br>Delete the loop entirely and use @pytest.mark.parametrize.";
+                } else if (!cleanCode.includes('@pytest.mark.parametrize')) {
+                    validationError = "FATAL ERROR: You must use the @pytest.mark.parametrize decorator.";
+                }
+            }
+
+            if (validationError) {
+                terminal.innerHTML += "============================= test session starts ==============================<br>";
+                terminal.innerHTML += `<span class='text-red'>${validationError}</span><br><br>`;
+                terminal.scrollTop = terminal.scrollHeight;
+                runBtn.disabled = false;
+                runBtn.innerText = "Run Pytest";
+                return;
+            }
+            // --- END STRICT MODE ---
+
+            try {
+                // Background Magic: Write the invisible conftest.py for Level 4
+                if (currentLevel === 4 || currentLevel === 5) {
+                    const conftestContent = `
+import pytest
+import pandas as pd
+@pytest.fixture
+def shared_enrollment_df():
+    return pd.DataFrame({'SAISID': [101, 102], 'FiscalYear': [2026, 2026]})
+`;
+                    pyodideInstance.FS.writeFile("conftest.py", conftestContent);
+                } else {
+                    pyodideInstance.FS.writeFile("conftest.py", ""); 
+                }
+
+                const uniqueId = Date.now();
+                const filename = `test_pipeline_${uniqueId}.py`;
+                
+                pyodideInstance.FS.writeFile(filename, code);
+
+                const runScript = `
+import pytest
+import sys
+import io
+
+capture = io.StringIO()
+sys.stdout = capture
+sys.stderr = capture
+
+pytest.main(["-s", "-v", "${filename}"])
+
+sys.stdout = sys.__stdout__
+sys.stderr = sys.__stderr__
+
+capture.getvalue()
+                `;
+
+                let rawOutput = await pyodideInstance.runPythonAsync(runScript);
+                
+                rawOutput = rawOutput.split(filename).join("test_pipeline.py");
+                
+                rawOutput = rawOutput.replace(/</g, "&lt;").replace(/>/g, "&gt;"); 
+                rawOutput = rawOutput.replace(/FAILED/g, "<span class='text-red'>FAILED</span>");
+                rawOutput = rawOutput.replace(/PASSED/g, "<span class='text-green'>PASSED</span>");
+                rawOutput = rawOutput.replace(/== FAILURES ==/g, "<span class='text-red'>== FAILURES ==</span>");
+                rawOutput = rawOutput.replace(/AssertionError:/g, "<span class='text-red'>AssertionError:</span>");
+
+                terminal.innerHTML += `<pre style="margin:0; font-family:inherit; white-space: pre-wrap;">${rawOutput}</pre>`;
+                
+            } catch (err) {
+                terminal.innerHTML += '<span class="text-red">Python Execution Error:</span><br><pre>' + err.message + '</pre>';
+            }
+
+            terminal.scrollTop = terminal.scrollHeight;
+            runBtn.disabled = false;
+            runBtn.innerText = "Run Pytest";
+        }
+
+        window.onload = initPython;
+    </script>
+</body>
+</html>
