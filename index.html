@@ -42,7 +42,8 @@
 <body>
     <div class="sidebar">
         <h2>Pytest Lab</h2>
-        <div class="nav-item active" onclick="loadLevel(1)" id="nav-1">1. Asserts - Schema Check</div>
+        <div class="nav-item active" onclick="loadLevel(0)" id="nav-0">0. Asserts - Logic Check</div>
+        <div class="nav-item" onclick="loadLevel(1)" id="nav-1">1. Asserts - Schema Check</div>
         <div class="nav-item" onclick="loadLevel(2)" id="nav-2">2. Asserts - Data Quality</div>
         <div class="nav-item" onclick="loadLevel(3)" id="nav-3">3. Fixtures - Memory Cleanup</div>
         <div class="nav-item" onclick="loadLevel(4)" id="nav-4">4. conftest - Shared Resources</div>
@@ -71,7 +72,6 @@
     </div>
 
     <script>
-        // --- REAL PYTHON INITIALIZATION ---
         let pyodideReady = false;
         let pyodideInstance = null;
 
@@ -97,15 +97,20 @@
                 runBtn.disabled = false;
                 runBtn.innerText = "Run Pytest";
                 
-                loadLevel(1);
+                loadLevel(0);
 
             } catch (err) {
                 terminal.innerHTML += '<br><span class="text-red">Fatal Error loading Python:</span> ' + err.message;
             }
         }
 
-        // --- LEVEL DATA ---
         const levels = {
+            0: {
+                title: "🎮 Level 0: Asserts - Logic Check",
+                desc: "Testing an isolated transformation function with mock inputs.",
+                instructions: "<p>A <strong>Unit Test</strong> checks a single piece of logic in isolation. It ensures that when messy data goes in, the expected 'clean' data comes out.</p><p><strong>The Scenario:</strong><br>Our pipeline uses <code>_clean_saisid</code> to pad numbers with zeros. Standard IDs must be <strong>9 digits long</strong>.</p><p><strong>The Bug:</strong><br>The test expects the result for <code>987</code> to be <code>'0987'</code>. This is only 4 digits!</p><p><strong>Your Task:</strong><br>1. Run the test to see the failure.<br>2. Update the assertion to expect a 9-digit string: <code>'000000987'</code>.",
+                initialCode: "import pytest\n\ndef _clean_saisid(saisid):\n    # Strip spaces and pad to 9 digits\n    return str(saisid).strip().zfill(9)\n\ndef test_clean_saisid_logic():\n    # \u{1F41B} BUG: This should expect 9 digits!\n    assert _clean_saisid(987) == \"0987\""
+            },
             1: {
                 title: "🎮 Level 1: Asserts - Schema Check",
                 desc: "Using custom assertion messages to verify pipeline output structure.",
@@ -115,7 +120,7 @@
             2: {
                 title: "🎮 Level 2: Asserts - Data Quality",
                 desc: "Asserting strict column boundaries and valid data using issubset().",
-                instructions: "<p>When you need to confirm a column only contains allowed values, use <code>set().issubset()</code>.</p><p><strong>The Scenario:</strong><br>We are validating the <code>formatted_staticfile</code>. The <code>ChronicAbsent</code> column is a boolean flag indicating if a student is chronically absent.</p><p><strong>The Bug:</strong><br>The current test asserts the column values are a subset of <code>{1, 2, 3}</code>. This is wrong. Our documentation states it should only contain <code>0</code> or <code>1</code>.</p><p><strong>Your Task:</strong><br>Fix the set inside <code>issubset({...})</code> to match the allowed binary values <code>0</code> and <code>1</code> to pass the level.</p>",
+                instructions: "<p>When you need to confirm a column only contains allowed values, use <code>set().issubset()</code>.</p><p><strong>The Scenario:</strong><br>We are validating the <code>formatted_staticfile</code>. The <code>ChronicAbsent</code> column is a boolean flag indicating if a student is chronically absent.</p><p><strong>The Bug:</strong><br>The current test asserts the column values are a subset of <code>{1,0}</code>, yet the column contains values outside of scope.</p><p><strong>Your Task:</strong><br>Fix the set inside <code>issubset({...})</code> to match the allowed binary values <code>0</code> and <code>1</code> to pass the level.</p>",
                 initialCode: "import pandas as pd\n\ndef test_chronic_absent_values():\n    # Simulated data containing a bad value (2)\n    formatted_staticfile = pd.DataFrame({'ChronicAbsent': [0, 1, 0, 1, 2]})\n    \n    unique_vals = set(formatted_staticfile['ChronicAbsent'].dropna().unique())\n    \n    # \u{1F41B} BUG IS HERE:\n    assert unique_vals.issubset({1,0}), '\u274C Error: Column ChronicAbsent contains invalid values'"
             },
             3: {
@@ -138,7 +143,7 @@
             }
         };
 
-        let currentLevel = 1;
+        let currentLevel = 0;
 
         function loadLevel(id) {
             currentLevel = id;
@@ -164,36 +169,38 @@
             const code = document.getElementById('code-editor').value;
             const runBtn = document.getElementById('run-btn');
             
-            terminal.innerHTML = '$ pytest -s -v test_pipeline.py<br><span style="color: #6b7280;">Executing Python in WebAssembly...</span><br><br>';
+            terminal.innerHTML = '$ pytest -s -v test_pipeline.py<br><span style="color: #6b7280;">Executing Python...</span><br><br>';
             runBtn.disabled = true;
-            runBtn.innerText = "Running...";
 
-            // --- STRICT TUTORIAL MODE (PIPELINE GATEKEEPER) ---
             const codeWithoutComments = code.replace(/#.*$/gm, '');
             const cleanCode = codeWithoutComments.replace(/\s+/g, '');
             let validationError = null;
 
-            if (currentLevel === 1) {
+            if (currentLevel === 0) {
+                if (!codeWithoutComments.includes('"000000987"') && !codeWithoutComments.includes("'000000987'")) {
+                    validationError = "LOGIC ERROR: Pad to 9 digits!<br>Expected output should be '000000987'.";
+                }
+            } else if (currentLevel === 1) {
                 if (!codeWithoutComments.includes("'SAISID'") && !codeWithoutComments.includes('"SAISID"')) {
-                    validationError = "FATAL ERROR: Pipeline Gatekeeper detected missing 'SAISID' assertion.<br>You must explicitly assert that 'SAISID' is in the columns.";
+                    validationError = "FATAL ERROR: Pipeline Gatekeeper detected missing 'SAISID' assertion.";
                 }
             } else if (currentLevel === 2) {
                 if (!cleanCode.includes('issubset({0,1})') && !cleanCode.includes('issubset({1,0})')) {
-                    validationError = "FATAL ERROR: Pipeline Gatekeeper detected invalid subset rules.<br>ChronicAbsent must strictly be validated against {0, 1}.";
+                    validationError = "FATAL ERROR: Pipeline Gatekeeper detected invalid subset rules.";
                 }
             } else if (currentLevel === 3) {
                 if (!cleanCode.includes('deldf') || !cleanCode.includes('gc.collect()')) {
-                    validationError = "FATAL ERROR: Pipeline Gatekeeper detected a memory leak!<br>Pytest passes this locally, but the Azure server would OOM crash.<br>You must explicitly use 'del df' and 'gc.collect()' in your teardown.";
+                    validationError = "FATAL ERROR: Pipeline Gatekeeper detected a memory leak!";
                 }
             } else if (currentLevel === 4) {
                 if (codeWithoutComments.includes('import conftest') || codeWithoutComments.includes('@pytest.fixture')) {
-                    validationError = "FATAL ERROR: Pipeline Gatekeeper detected illegal code.<br>Do NOT import conftest or recreate the fixture. Let Pytest inject it automatically!";
+                    validationError = "FATAL ERROR: Pipeline Gatekeeper detected illegal code.";
                 } else if (!cleanCode.includes('deftest_shared_data(shared_enrollment_df):')) {
-                    validationError = "FATAL ERROR: Dependency Injection Failed.<br>You must put 'shared_enrollment_df' inside the parentheses of your test function.";
+                    validationError = "FATAL ERROR: Dependency Injection Failed.";
                 }
             } else if (currentLevel === 5) {
                 if (codeWithoutComments.includes('for ') && codeWithoutComments.includes(' in ')) {
-                    validationError = "FATAL ERROR: The Pipeline Gatekeeper caught a 'for' loop!<br>Delete the loop entirely and use @pytest.mark.parametrize.";
+                    validationError = "FATAL ERROR: The Pipeline Gatekeeper caught a 'for' loop!";
                 } else if (!cleanCode.includes('@pytest.mark.parametrize')) {
                     validationError = "FATAL ERROR: You must use the @pytest.mark.parametrize decorator.";
                 }
@@ -207,59 +214,35 @@
                 runBtn.innerText = "Run Pytest";
                 return;
             }
-            // --- END STRICT MODE ---
 
             try {
-                // Background Magic: Write the invisible conftest.py for Level 4
                 if (currentLevel === 4 || currentLevel === 5) {
-                    const conftestContent = `
-import pytest
-import pandas as pd
-@pytest.fixture
-def shared_enrollment_df():
-    return pd.DataFrame({'SAISID': [101, 102], 'FiscalYear': [2026, 2026]})
-`;
+                    const conftestContent = "import pytest\nimport pandas as pd\n@pytest.fixture\ndef shared_enrollment_df(): return pd.DataFrame({'SAISID': [101, 102], 'FiscalYear': [2026, 2026]})";
                     pyodideInstance.FS.writeFile("conftest.py", conftestContent);
                 } else {
                     pyodideInstance.FS.writeFile("conftest.py", ""); 
                 }
 
-                const uniqueId = Date.now();
-                const filename = `test_pipeline_${uniqueId}.py`;
-                
+                const filename = `test_pipeline_${Date.now()}.py`;
                 pyodideInstance.FS.writeFile(filename, code);
 
                 const runScript = `
-import pytest
-import sys
-import io
-
+import pytest, sys, io
 capture = io.StringIO()
 sys.stdout = capture
 sys.stderr = capture
-
 pytest.main(["-s", "-v", "${filename}"])
-
 sys.stdout = sys.__stdout__
 sys.stderr = sys.__stderr__
-
 capture.getvalue()
                 `;
 
                 let rawOutput = await pyodideInstance.runPythonAsync(runScript);
-                
-                rawOutput = rawOutput.split(filename).join("test_pipeline.py");
-                
-                rawOutput = rawOutput.replace(/</g, "&lt;").replace(/>/g, "&gt;"); 
-                rawOutput = rawOutput.replace(/FAILED/g, "<span class='text-red'>FAILED</span>");
-                rawOutput = rawOutput.replace(/PASSED/g, "<span class='text-green'>PASSED</span>");
-                rawOutput = rawOutput.replace(/== FAILURES ==/g, "<span class='text-red'>== FAILURES ==</span>");
-                rawOutput = rawOutput.replace(/AssertionError:/g, "<span class='text-red'>AssertionError:</span>");
-
+                rawOutput = rawOutput.split(filename).join("test_pipeline.py").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                rawOutput = rawOutput.replace(/FAILED/g, "<span class='text-red'>FAILED</span>").replace(/PASSED/g, "<span class='text-green'>PASSED</span>");
                 terminal.innerHTML += `<pre style="margin:0; font-family:inherit; white-space: pre-wrap;">${rawOutput}</pre>`;
-                
             } catch (err) {
-                terminal.innerHTML += '<span class="text-red">Python Execution Error:</span><br><pre>' + err.message + '</pre>';
+                terminal.innerHTML += '<span class="text-red">Execution Error:</span> ' + err.message;
             }
 
             terminal.scrollTop = terminal.scrollHeight;
@@ -270,5 +253,4 @@ capture.getvalue()
         window.onload = initPython;
     </script>
 </body>
-
 </html>
