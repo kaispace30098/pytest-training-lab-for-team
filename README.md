@@ -2,7 +2,7 @@
 
 A fully interactive, zero-infrastructure Python testing simulator built specifically for Data Engineering and ETL pipeline validation. 
 
-Try it live here: **[Insert Your GitHub Pages Link Here]**
+Try it live here: **[(https://kaispace30098.github.io/pytest-training-lab-for-team/)]**
 
 ## 🧠 The Architecture (Serverless WebAssembly)
 
